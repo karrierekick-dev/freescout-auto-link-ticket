@@ -22,9 +22,13 @@ class LinkTicketService
                     // Bei custom_number ist die angezeigte Ticketnummer ≠ DB-ID
                     $field = Conversation::numberFieldName();
                     $conversation = Conversation::where($field, $ticketNumber)->first();
+
                     if ($conversation) {
-                        $title = $conversation->subject;
                         $conversationId = $conversation->id;
+
+                        if (auth()->check() && auth()->user()->can('view', $conversation)) {
+                            $title = $conversation->subject;
+                        }
                     }
                 } catch (\Exception $e) {}
 
