@@ -11,10 +11,10 @@ class LinkTicketService
 
     public static function convertTicketNumbersToLinks($content)
     {
-        return preg_replace_callback(
+        $result = preg_replace_callback(
             self::buildPattern(),
             function ($matches) {
-                $ticketNumber = (int) $matches[1];
+                $ticketNumber = (int) $matches['number'];
                 $title = "";
                 $conversationId = $ticketNumber;
 
@@ -44,6 +44,8 @@ class LinkTicketService
             },
             $content
         );
+
+        return $result === null ? $content : $result;
     }
 
     /**
@@ -60,7 +62,7 @@ class LinkTicketService
     private static function buildPattern()
     {
         $alternatives = array_map(function ($prefix) {
-            $quoted = preg_quote($prefix, '/');
+            $quoted = preg_quote($prefix, '~');
 
             if (preg_match('/^\w/', $prefix)) {
                 return '\b' . $quoted . '\s*';
@@ -69,7 +71,16 @@ class LinkTicketService
             return '(?<![&:])\B' . $quoted;
         }, self::getPrefixes());
 
-        return '/(?:' . implode('|', $alternatives) . ')(\d+)\b(?![^\s>]*")/i';
+        // Skip markup before matching prefixes. Quoted attributes can contain
+        // spaces and ">", and inserting links inside them breaks the entire tag.
+        $tagEnd = <<<'REGEX'
+(?:[^"'>]++|"[^"]*"|'[^']*')*+>
+REGEX;
+        $skip = '<!--.*?(?:-->|\z)'
+            . '|<(a|style|script|textarea|title)(?=[\s/>])' . $tagEnd . '.*?(?:</\1\s*>|\z)'
+            . '|</?[a-z!?]' . $tagEnd;
+
+        return '~(?:' . $skip . ')(*SKIP)(*F)|(?:' . implode('|', $alternatives) . ')(?<number>\d+)\b~is';
     }
 
     private static function getPrefixes()
